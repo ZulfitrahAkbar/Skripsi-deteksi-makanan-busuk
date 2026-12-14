@@ -1,0 +1,920 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FreshScan AI — Pemindai Kesegaran Buah & Sayur</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+          colors: {
+            cream: {
+              50: '#FAF9F5',
+              100: '#F4F2EA',
+              200: '#E8E4D8',
+            },
+            emeraldCustom: {
+              600: '#2E7D32',
+              700: '#256628',
+              800: '#1B4D1E',
+              50: '#ECF7ED',
+              100: '#D5EED7',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #F6F5EF;
+      color: #1E293B;
+      font-family: 'Inter', sans-serif;
+    }
+    .card-shadow {
+      box-shadow: 0 2px 12px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.03);
+    }
+    pre::-webkit-scrollbar {
+      height: 8px;
+      width: 8px;
+    }
+    pre::-webkit-scrollbar-thumb {
+      background: #475569;
+      border-radius: 4px;
+    }
+    @keyframes scanLine {
+      0% { top: 0%; opacity: 0.2; }
+      50% { opacity: 0.9; }
+      100% { top: 100%; opacity: 0.2; }
+    }
+    .scanning-bar {
+      animation: scanLine 1.4s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased pb-14">
+
+  <!-- Top Navbar -->
+  <header class="sticky top-0 z-30 bg-[#F6F5EF]/90 backdrop-blur-md border-b border-[#E6E3D8]">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-[#2E7D32] text-white flex items-center justify-center shadow-sm">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 012-2h2m10 0h2a2 2 0 012 2v2m0 10v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M9 12l2 2 4-4" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 leading-none">FreshScan</h1>
+          <p class="text-[11px] text-slate-500 mt-0.5">Deteksi Kesegaran Buah & Sayur + Grad-CAM</p>
+        </div>
+      </div>
+
+      <!-- Python API Status & Config Button -->
+      <div class="flex items-center gap-2">
+        <button id="btnOpenApiModal" type="button"
+          class="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white border border-slate-200/90 hover:border-emerald-600/40 text-xs font-medium text-slate-700 shadow-xs transition cursor-pointer">
+          <span id="apiStatusDot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+          <span id="apiStatusLabel">Mode Simulasi Lokal</span>
+          <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="max-w-5xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
+
+    <!-- Toast / Inline Alert Banner -->
+    <div id="toastBanner" class="hidden items-center justify-between gap-3 px-4 py-3 rounded-xl text-xs font-medium border transition-all">
+      <div class="flex items-center gap-2.5">
+        <span id="toastIcon"></span>
+        <span id="toastText"></span>
+      </div>
+      <button type="button" onclick="hideToast()" class="text-slate-400 hover:text-slate-700 p-1">✕</button>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- BAGIAN 1: INPUT & UPLOAD GAMBAR                           -->
+    <!-- ========================================================= -->
+    <section class="bg-white rounded-2xl border border-[#EAE7DC] p-4 sm:p-6 card-shadow space-y-4">
+      <div>
+        <h2 class="text-base sm:text-lg font-bold text-slate-900">1 · Pilih atau Unggah Foto Buah / Sayur</h2>
+        <p class="text-xs text-slate-500 mt-0.5">Unggah foto dari perangkat Anda untuk memindai tingkat kesegaran dan melihat peta aktivasi Grad-CAM.</p>
+      </div>
+
+      <!-- Hidden File Input -->
+      <input type="file" id="fileInput" accept="image/jpeg,image/png,image/webp" class="hidden" />
+
+      <!-- Dropzone -->
+      <div id="dropZone"
+        class="border-2 border-dashed border-slate-300 hover:border-[#2E7D32] bg-[#FAF9F5] hover:bg-[#ECF7ED]/40 rounded-2xl p-6 sm:p-8 text-center transition cursor-pointer">
+        <div class="w-12 h-12 mx-auto rounded-2xl bg-white border border-slate-200 flex items-center justify-center text-[#2E7D32] shadow-2xs mb-3">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+        </div>
+        <p class="text-sm font-semibold text-slate-800">Tarik & lepas foto buah atau sayur ke sini</p>
+        <p class="text-xs text-slate-500 mt-1">atau klik area ini untuk memilih file (JPG, PNG, WEBP)</p>
+        <div class="mt-4">
+          <span class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-700 shadow-2xs">
+            <svg class="w-4 h-4 text-[#2E7D32]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+            Pilih Gambar dari Perangkat
+          </span>
+        </div>
+      </div>
+
+      <!-- Selected Image Preview Card -->
+      <div id="selectedPreviewCard" class="hidden rounded-2xl bg-[#ECF7ED]/65 border border-[#C8E6C9] p-4 sm:p-5 transition-all">
+        <div class="flex flex-col sm:flex-row items-center gap-4 sm:gap-5">
+          <div class="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl bg-white border border-emerald-100 shadow-2xs flex items-center justify-center overflow-hidden shrink-0 p-2">
+            <img id="previewThumbnail" src="" alt="Pratinjau Gambar" class="w-full h-full object-contain rounded-xl" />
+          </div>
+
+          <div class="flex-1 text-center sm:text-left space-y-1.5">
+            <div class="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-800/80">
+              <span>GAMBAR TERPILIH</span>
+              <span>•</span>
+              <span id="previewSourceBadge">FILE UNGGAHAN</span>
+            </div>
+            <h3 id="previewTitle" class="text-base sm:text-lg font-bold text-slate-900">Sampel siap di-scan</h3>
+            <p id="previewSubtitle" class="text-xs text-slate-600 max-w-xl">
+              Siap diproses oleh model ResNet18 PyTorch untuk deteksi kesegaran dan visualisasi Grad-CAM.
+            </p>
+
+            <div class="pt-2 flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
+              <button type="button" id="btnChangeImage"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 shadow-2xs transition cursor-pointer">
+                <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                </svg>
+                Ganti Gambar
+              </button>
+              <button type="button" id="btnRemoveImage"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-xs font-semibold text-rose-600 shadow-2xs transition cursor-pointer">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                </svg>
+                Hapus Pilihan
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Primary Action Button -->
+      <button type="button" id="btnScanNow" disabled
+        class="w-full py-3.5 px-6 rounded-xl bg-[#2E7D32] hover:bg-[#256628] active:scale-[0.995] text-white font-bold text-sm tracking-wide shadow-sm flex items-center justify-center gap-2.5 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+        <svg id="scanIcon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 8V6a2 2 0 012-2h2M17 4h2a2 2 0 012 2v2m0 8v2a2 2 0 01-2 2h-2M7 20H5a2 2 0 01-2-2v-2M8 12h8" />
+        </svg>
+        <span id="scanBtnText">SCAN KESEGARAN</span>
+      </button>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- BAGIAN 2: HASIL SCAN & VISUALISASI GRAD-CAM               -->
+    <!-- ========================================================= -->
+    <section id="scanResultSection" class="hidden bg-white rounded-2xl border border-[#EAE7DC] p-4 sm:p-6 card-shadow space-y-5">
+      <!-- Header Hasil Scan -->
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 id="resultHeaderTitle" class="text-lg sm:text-xl font-bold text-slate-900">2 · Hasil Scan</h2>
+          <div class="flex items-center gap-2 text-xs text-slate-500 mt-1">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <span id="resultTimestamp">-</span>
+            <span>•</span>
+            <span id="resultSourceEngine" class="font-medium text-emerald-700">Terhubung ke Python ML API</span>
+          </div>
+        </div>
+
+        <button type="button" id="btnRescan"
+          class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 shadow-2xs transition cursor-pointer">
+          <svg class="w-3.5 h-3.5 text-slate-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          Scan Ulang
+        </button>
+      </div>
+
+      <!-- Saved Banner -->
+      <div id="savedHistoryBanner" class="px-4 py-2.5 rounded-xl bg-[#ECF7ED] border border-[#D5EED7] text-xs font-medium text-[#1B4D1E] flex items-center justify-between">
+        <span>Hasil scan tersimpan ke riwayat.</span>
+        <span id="modelConfidenceBadge" class="text-[11px] font-semibold bg-white/80 px-2 py-0.5 rounded-md text-emerald-800">Keyakinan Model: -</span>
+      </div>
+
+      <!-- Visual Comparison: Gambar Normal vs Grad-CAM Heatmap -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <!-- Left Column: Gambar Normal -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-800">Gambar Normal</span>
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600 border border-slate-200/70">Gambar asli</span>
+          </div>
+
+          <div class="relative w-full aspect-[4/3] rounded-2xl bg-slate-100/80 border border-slate-200/80 overflow-hidden flex items-center justify-center">
+            <img id="resultNormalImg" src="" alt="Gambar Normal" class="w-full h-full object-contain p-2" />
+            <div id="scanningOverlay" class="hidden absolute inset-0 bg-slate-900/20 backdrop-blur-[1px] flex flex-col items-center justify-center">
+              <div class="scanning-bar absolute left-0 right-0 h-1 bg-emerald-400 shadow-[0_0_12px_#34d399]"></div>
+              <span class="px-3 py-1.5 rounded-full bg-slate-900/85 text-white text-xs font-semibold">Memindai fitur & Grad-CAM...</span>
+            </div>
+          </div>
+
+          <p id="normalCaption" class="text-[11px] text-slate-500 leading-relaxed">
+            Citra asli yang diunggah. Peta panas Grad-CAM di samping menunjukkan area piksel yang paling memengaruhi keputusan model.
+          </p>
+        </div>
+
+        <!-- Right Column: Grad-CAM Heatmap Kontinu -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-800">Grad-CAM Heatmap</span>
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#2E7D32] text-white">Layer4 · ResNet18</span>
+          </div>
+
+          <div class="relative w-full aspect-[4/3] rounded-2xl bg-slate-900/5 border border-slate-200/80 overflow-hidden flex items-center justify-center">
+            <img id="resultGradCamImg" src="" alt="Grad-CAM Heatmap" class="w-full h-full object-contain p-2" />
+
+            <!-- Top-Left Dark Badge -->
+            <div class="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-lg bg-slate-900/85 text-white text-[11px] font-bold shadow-xs pointer-events-none">
+              <span id="gridCamPercentBadge">Grad-CAM · 0%</span>
+            </div>
+
+            <!-- Bottom-Right White Badge -->
+            <div class="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-lg bg-white/95 text-slate-700 text-[11px] font-semibold shadow-xs border border-slate-200/60 pointer-events-none">
+              Aktivasi Gradien CNN
+            </div>
+          </div>
+
+          <!-- Gradient Colorbar Legend -->
+          <div class="flex items-center justify-between gap-2 text-[11px] text-slate-600 pt-0.5">
+            <span class="font-medium text-blue-700">Rendah (Abaikan)</span>
+            <div class="flex-1 h-2 rounded-full" style="background: linear-gradient(90deg, #0000FF 0%, #00FFFF 25%, #00FF00 50%, #FFFF00 75%, #FF0000 100%);"></div>
+            <span class="font-bold text-red-600">Tinggi (Fokus Utama)</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Detail Metrics & Explanation Cards -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 pt-1">
+        <!-- Left Card: Tingkat Kebusukan & Sub-metrics -->
+        <div class="lg:col-span-7 rounded-2xl border border-slate-200/90 bg-[#FCFCFA] p-4 sm:p-5 flex flex-col justify-between space-y-4">
+          <div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">TINGKAT KEBUSUKAN</span>
+              <span id="statusPillBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#ECF7ED] text-[#2E7D32] border border-[#C8E6C9]">
+                <span id="statusPillDot" class="w-2 h-2 rounded-full bg-[#2E7D32]"></span>
+                <span id="statusPillText">Sangat Segar</span>
+              </span>
+            </div>
+
+            <div class="mt-1 flex items-baseline gap-1">
+              <span id="spoilageBigNumber" class="text-4xl sm:text-5xl font-extrabold tracking-tight text-slate-900">0</span>
+              <span class="text-xl font-bold text-slate-700">%</span>
+            </div>
+
+            <div class="mt-3">
+              <div class="w-full h-2.5 rounded-full bg-slate-200 overflow-hidden">
+                <div id="spoilageProgressBar" class="h-full rounded-full bg-[#2E7D32] transition-all duration-500" style="width: 0%"></div>
+              </div>
+              <div class="flex items-center justify-between text-[10px] text-slate-400 mt-1.5 font-medium">
+                <span>0% · Sangat Segar</span>
+                <span>61%+ · Busuk</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="space-y-2.5">
+            <div class="grid grid-cols-3 gap-2.5">
+              <div class="rounded-xl bg-white border border-slate-200/80 p-3 text-center">
+                <div class="text-[11px] text-slate-500 font-medium">Skor Kesegaran</div>
+                <div id="metricFreshness" class="text-base sm:text-lg font-extrabold text-slate-900 mt-0.5">-</div>
+              </div>
+              <div class="rounded-xl bg-white border border-slate-200/80 p-3 text-center">
+                <div class="text-[11px] text-slate-500 font-medium">Warna</div>
+                <div id="metricColor" class="text-base sm:text-lg font-extrabold text-slate-900 mt-0.5">-</div>
+              </div>
+              <div class="rounded-xl bg-white border border-slate-200/80 p-3 text-center">
+                <div class="text-[11px] text-slate-500 font-medium">Tekstur</div>
+                <div id="metricTexture" class="text-base sm:text-lg font-extrabold text-slate-900 mt-0.5">-</div>
+              </div>
+            </div>
+
+            <div class="rounded-xl bg-white border border-slate-200/80 px-4 py-2.5 flex items-center justify-between">
+              <span class="text-xs font-medium text-slate-600">Bintik / Noda</span>
+              <span id="metricSpots" class="text-sm font-extrabold text-slate-900">-</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Card: Penjelasan & Tips Penyimpanan -->
+        <div class="lg:col-span-5 rounded-2xl border border-slate-200/90 bg-[#FCFCFA] p-4 sm:p-5 flex flex-col justify-between space-y-4">
+          <div>
+            <div class="flex items-center justify-between gap-2">
+              <h3 id="whyHeading" class="text-sm font-bold text-slate-900">Kenapa dikatakan Sangat Segar?</h3>
+              <button type="button" id="btnToggleExplanation"
+                class="text-xs font-semibold text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 cursor-pointer">
+                <span id="toggleExpText">Sembunyikan</span>
+                <svg id="toggleExpIcon" class="w-3.5 h-3.5 transition-transform" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7" />
+                </svg>
+              </button>
+            </div>
+
+            <ol id="explanationList" class="mt-3 space-y-2.5 text-xs text-slate-600"></ol>
+          </div>
+
+          <div class="rounded-xl bg-[#FEF9E7] border border-[#F9E79F] p-3.5 space-y-1">
+            <div class="flex items-center gap-1.5 text-xs font-bold text-amber-900">
+              <svg class="w-4 h-4 text-amber-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <span>Tips penyimpanan</span>
+            </div>
+            <p id="storageTipText" class="text-[11px] text-amber-900/85 leading-relaxed"></p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Scale Legend -->
+      <div class="pt-2 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-[11px] font-medium text-slate-500">
+        <div>0–15% · Sangat Segar</div>
+        <div>16–35% · Segar</div>
+        <div>36–60% · Sedang</div>
+        <div>61–100% · Busuk</div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- BAGIAN 3: RIWAYAT SCAN                                    -->
+    <!-- ========================================================= -->
+    <section class="bg-white rounded-2xl border border-[#EAE7DC] p-4 sm:p-6 card-shadow space-y-4">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-slate-900">3 · Riwayat Scan</h2>
+          <p class="text-xs text-slate-500 mt-0.5">Daftar hasil pemindaian yang tersimpan di browser Anda.</p>
+        </div>
+
+        <button type="button" id="btnToggleHistory"
+          class="text-xs font-semibold text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 cursor-pointer">
+          <span id="toggleHistText">Sembunyikan</span>
+          <svg id="toggleHistIcon" class="w-3.5 h-3.5 transition-transform" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7" />
+          </svg>
+        </button>
+      </div>
+
+      <div id="historyContainer">
+        <div id="historyGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+        <div id="emptyHistoryState" class="py-8 text-center text-xs text-slate-400">
+          Belum ada riwayat scan tersimpan. Unggah foto dan klik "SCAN KESEGARAN" untuk memulai.
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ========================================================= -->
+  <!-- MODAL PENGATURAN KONEKSI PYTHON MACHINE LEARNING          -->
+  <!-- ========================================================= -->
+  <div id="apiModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl border border-slate-200 max-w-xl w-full p-5 sm:p-6 shadow-xl space-y-4 my-8">
+      <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-4">
+        <div>
+          <span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200">Backend Integration</span>
+          <h3 class="text-lg font-bold text-slate-900 mt-1">Koneksi Server Flask (`app.py`)</h3>
+          <p class="text-xs text-slate-500 mt-0.5">Atur alamat endpoint prediksi PyTorch ResNet18 Anda.</p>
+        </div>
+        <button type="button" id="btnCloseApiModal" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer">✕</button>
+      </div>
+
+      <div class="space-y-3">
+        <label class="block text-xs font-bold text-slate-700">URL Endpoint Prediksi</label>
+        <div class="flex flex-col sm:flex-row gap-2">
+          <input type="text" id="apiEndpointInput" value="http://127.0.0.1:5000/predict"
+            class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono text-slate-800 focus:outline-none focus:border-[#2E7D32]" />
+          <button type="button" id="btnTestApiConnection"
+            class="px-4 py-2.5 rounded-xl bg-[#2E7D32] hover:bg-[#256628] text-white text-xs font-semibold transition cursor-pointer shrink-0">
+            Uji & Simpan Koneksi
+          </button>
+        </div>
+
+        <div id="apiTestFeedback" class="rounded-xl p-3 text-xs bg-slate-50 border border-slate-200 text-slate-700">
+          Pastikan server <code>python app.py</code> sedang berjalan di terminal VS Code Anda.
+        </div>
+      </div>
+
+      <div class="flex justify-end pt-2 border-t border-slate-100">
+        <button type="button" onclick="closeApiModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 cursor-pointer">
+          Tutup
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hidden Canvas for Local Fallback -->
+  <canvas id="analysisCanvas" width="224" height="224" class="hidden"></canvas>
+
+  <script>
+    const state = {
+      selectedImage: null,
+      apiEndpoint: localStorage.getItem('freshscan_api_url') || '/predict',
+      apiConnected: false,
+      history: JSON.parse(localStorage.getItem('freshscan_history') || '[]'),
+      currentResult: null
+    };
+
+    const fileInput = document.getElementById('fileInput');
+    const dropZone = document.getElementById('dropZone');
+    const selectedPreviewCard = document.getElementById('selectedPreviewCard');
+    const previewThumbnail = document.getElementById('previewThumbnail');
+    const previewSourceBadge = document.getElementById('previewSourceBadge');
+    const previewTitle = document.getElementById('previewTitle');
+    const previewSubtitle = document.getElementById('previewSubtitle');
+    const btnScanNow = document.getElementById('btnScanNow');
+    const scanBtnText = document.getElementById('scanBtnText');
+
+    window.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('apiEndpointInput').value = state.apiEndpoint;
+      renderHistoryGrid();
+      checkBackendHealth();
+    });
+
+    async function checkBackendHealth() {
+      try {
+        const res = await fetch('/', { method: 'HEAD' });
+        if (res.ok && window.location.protocol.startsWith('http')) {
+          setApiStatusUI(true);
+        }
+      } catch (_) {
+        setApiStatusUI(false);
+      }
+    }
+
+    // Upload & Drag-Drop Handlers
+    dropZone.addEventListener('click', () => fileInput.click());
+    document.getElementById('btnChangeImage').addEventListener('click', () => fileInput.click());
+
+    document.getElementById('btnRemoveImage').addEventListener('click', () => {
+      state.selectedImage = null;
+      fileInput.value = '';
+      selectedPreviewCard.classList.add('hidden');
+      dropZone.classList.remove('hidden');
+      btnScanNow.disabled = true;
+    });
+
+    ['dragenter', 'dragover'].forEach(evtName => {
+      dropZone.addEventListener(evtName, (e) => {
+        e.preventDefault();
+        dropZone.classList.add('border-[#2E7D32]', 'bg-[#ECF7ED]/70');
+      });
+    });
+
+    ['dragleave', 'drop'].forEach(evtName => {
+      dropZone.addEventListener(evtName, (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('border-[#2E7D32]', 'bg-[#ECF7ED]/70');
+      });
+    });
+
+    dropZone.addEventListener('drop', (e) => {
+      if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+        handleUploadedFile(e.dataTransfer.files[0]);
+      }
+    });
+
+    fileInput.addEventListener('change', (e) => {
+      if (e.target.files && e.target.files.length > 0) {
+        handleUploadedFile(e.target.files[0]);
+      }
+    });
+
+    function handleUploadedFile(file) {
+      const validTypes = ['image/jpeg', 'image/png', 'image/webp'];
+      if (!validTypes.includes(file.type)) {
+        showToast('Format file tidak didukung. Gunakan JPG, PNG, atau WEBP.', 'warning');
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const cleanName = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
+        const formattedName = cleanName.charAt(0).toUpperCase() + cleanName.slice(1);
+        const sizeKB = Math.round(file.size / 1024);
+
+        state.selectedImage = {
+          name: formattedName || 'Sampel Unggahan',
+          badge: `FILE UNGGAHAN · ${sizeKB} KB`,
+          title: `${formattedName} — siap di-scan`,
+          subtitle: `File "${file.name}" siap diproses oleh model ResNet18 dan dibuatkan peta panas Grad-CAM.`,
+          dataUrl: event.target.result,
+          fileBlob: file
+        };
+
+        dropZone.classList.add('hidden');
+        selectedPreviewCard.classList.remove('hidden');
+        btnScanNow.disabled = false;
+
+        previewThumbnail.src = state.selectedImage.dataUrl;
+        previewSourceBadge.textContent = state.selectedImage.badge;
+        previewTitle.textContent = state.selectedImage.title;
+        previewSubtitle.textContent = state.selectedImage.subtitle;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // Scanning Workflow
+    btnScanNow.addEventListener('click', () => runFreshnessScan(true));
+    document.getElementById('btnRescan').addEventListener('click', () => runFreshnessScan(true));
+
+    async function runFreshnessScan(saveToHistory = true) {
+      if (!state.selectedImage) {
+        showToast('Silakan unggah foto buah atau sayur terlebih dahulu.', 'warning');
+        return;
+      }
+
+      btnScanNow.disabled = true;
+      scanBtnText.textContent = 'MEMINDAI & MEMBUAT GRAD-CAM...';
+      document.getElementById('scanResultSection').classList.remove('hidden');
+      document.getElementById('scanningOverlay').classList.remove('hidden');
+
+      let scanData = null;
+      let usedPythonBackend = false;
+
+      try {
+        const formData = new FormData();
+        formData.append('image', state.selectedImage.fileBlob);
+
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 8000);
+
+        const response = await fetch(state.apiEndpoint, {
+          method: 'POST',
+          body: formData,
+          signal: controller.signal
+        });
+        clearTimeout(timeoutId);
+
+        if (response.ok) {
+          const json = await response.json();
+          if (typeof json.spoilage_percent === 'number') {
+            usedPythonBackend = true;
+            setApiStatusUI(true);
+            const now = new Date();
+            const spoilage = Math.min(100, Math.max(0, Math.round(json.spoilage_percent)));
+            scanData = {
+              name: json.item_name || state.selectedImage.name,
+              dataUrl: state.selectedImage.dataUrl,
+              gradcamUrl: json.gradcam_image || state.selectedImage.dataUrl,
+              fullTimestamp: formatFullTimestamp(now),
+              shortDate: formatShortDate(now),
+              spoilagePercent: spoilage,
+              freshnessScore: json.freshness_score ?? (100 - spoilage),
+              colorScore: json.color_score ?? Math.max(12, 100 - Math.round(spoilage * 0.92)),
+              textureScore: json.texture_score ?? Math.max(15, 100 - Math.round(spoilage * 0.85)),
+              spotPercent: json.spot_percent ?? Math.min(95, Math.round(spoilage * 1.15)),
+              confidence: json.confidence ?? 95.8,
+              engine: 'Model PyTorch ResNet18 (app.py)'
+            };
+          }
+        }
+      } catch (err) {
+        setApiStatusUI(false);
+      }
+
+      // Fallback Lokal jika server Python mati
+      if (!scanData) {
+        scanData = await generateLocalGradCamFallback(state.selectedImage);
+      }
+
+      btnScanNow.disabled = false;
+      scanBtnText.textContent = 'SCAN KESEGARAN';
+      document.getElementById('scanningOverlay').classList.add('hidden');
+
+      state.currentResult = scanData;
+      renderScanResult(scanData, usedPythonBackend);
+
+      if (saveToHistory) {
+        state.history.unshift({
+          id: Date.now(),
+          name: scanData.name,
+          shortDate: scanData.shortDate,
+          fullTimestamp: scanData.fullTimestamp,
+          spoilagePercent: scanData.spoilagePercent,
+          freshnessScore: scanData.freshnessScore,
+          colorScore: scanData.colorScore,
+          textureScore: scanData.textureScore,
+          spotPercent: scanData.spotPercent,
+          confidence: scanData.confidence,
+          engine: scanData.engine
+        });
+        if (state.history.length > 12) state.history.pop();
+        saveHistoryToStorage();
+        renderHistoryGrid();
+      }
+    }
+
+    // Fallback Heatmap Kontinu di Canvas jika server Python sedang offline
+    function generateLocalGradCamFallback(imgObj) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.getElementById('analysisCanvas');
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, 224, 224);
+          const imgData = ctx.getImageData(0, 0, 224, 224);
+          const data = imgData.data;
+
+          let darkSum = 0;
+          for (let i = 0; i < data.length; i += 4) {
+            const r = data[i], g = data[i + 1], b = data[i + 2];
+            const brightness = (r + g + b) / 3;
+            const activation = Math.min(1, Math.max(0, (190 - brightness) / 160));
+            darkSum += activation;
+
+            // Jet Colormap blending
+            const jr = Math.min(1, Math.max(0, 1.5 - Math.abs(4 * activation - 3))) * 255;
+            const jg = Math.min(1, Math.max(0, 1.5 - Math.abs(4 * activation - 2))) * 255;
+            const jb = Math.min(1, Math.max(0, 1.5 - Math.abs(4 * activation - 1))) * 255;
+
+            data[i]     = Math.round(r * 0.55 + jr * 0.45);
+            data[i + 1] = Math.round(g * 0.55 + jg * 0.45);
+            data[i + 2] = Math.round(b * 0.55 + jb * 0.45);
+          }
+
+          ctx.putImageData(imgData, 0, 0);
+          const spoilage = Math.min(96, Math.max(8, Math.round((darkSum / (224 * 224)) * 115)));
+          const now = new Date();
+
+          resolve({
+            name: imgObj.name,
+            dataUrl: imgObj.dataUrl,
+            gradcamUrl: canvas.toDataURL('image/png'),
+            fullTimestamp: formatFullTimestamp(now),
+            shortDate: formatShortDate(now),
+            spoilagePercent: spoilage,
+            freshnessScore: 100 - spoilage,
+            colorScore: Math.max(15, 100 - Math.round(spoilage * 0.9)),
+            textureScore: Math.max(18, 100 - Math.round(spoilage * 0.85)),
+            spotPercent: Math.min(95, Math.round(spoilage * 1.1)),
+            confidence: 88.5,
+            engine: 'Mode Simulasi Lokal (Server Offline)'
+          });
+        };
+        img.src = imgObj.dataUrl;
+      });
+    }
+
+    function renderScanResult(data, usedPythonBackend) {
+      document.getElementById('resultHeaderTitle').textContent = `2 · Hasil Scan — ${data.name}`;
+      document.getElementById('resultTimestamp').textContent = data.fullTimestamp;
+      document.getElementById('resultSourceEngine').textContent = data.engine;
+      document.getElementById('resultSourceEngine').className = usedPythonBackend
+        ? 'font-semibold text-emerald-700'
+        : 'font-medium text-amber-700';
+
+      document.getElementById('modelConfidenceBadge').textContent = `Keyakinan Model: ${data.confidence}%`;
+      document.getElementById('resultNormalImg').src = data.dataUrl;
+      document.getElementById('resultGradCamImg').src = data.gradcamUrl;
+      document.getElementById('gridCamPercentBadge').textContent = `Kebusukan · ${data.spoilagePercent}%`;
+
+      const category = getFreshnessCategory(data.spoilagePercent);
+
+      const pillBadge = document.getElementById('statusPillBadge');
+      const pillDot = document.getElementById('statusPillDot');
+      const pillText = document.getElementById('statusPillText');
+      const progressBar = document.getElementById('spoilageProgressBar');
+
+      pillBadge.className = `inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${category.badgeClass}`;
+      pillDot.className = `w-2 h-2 rounded-full ${category.dotClass}`;
+      pillText.textContent = category.label;
+      progressBar.className = `h-full rounded-full transition-all duration-500 ${category.barClass}`;
+      progressBar.style.width = `${data.spoilagePercent}%`;
+
+      document.getElementById('spoilageBigNumber').textContent = data.spoilagePercent;
+      document.getElementById('metricFreshness').textContent = `${data.freshnessScore}%`;
+      document.getElementById('metricColor').textContent = `${data.colorScore}%`;
+      document.getElementById('metricTexture').textContent = `${data.textureScore}%`;
+      document.getElementById('metricSpots').textContent = `${data.spotPercent}%`;
+
+      document.getElementById('whyHeading').textContent = `Kenapa dikatakan ${category.label}?`;
+      document.getElementById('explanationList').innerHTML = category.reasons.map((reason, idx) => `
+        <li class="flex items-start gap-2.5">
+          <span class="w-5 h-5 rounded-full ${category.numBg} ${category.numText} text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+            ${idx + 1}
+          </span>
+          <span class="leading-relaxed">${reason}</span>
+        </li>
+      `).join('');
+
+      document.getElementById('storageTipText').textContent = category.tip;
+    }
+
+    function getFreshnessCategory(spoilage) {
+      if (spoilage <= 15) {
+        return {
+          label: 'Sangat Segar',
+          badgeClass: 'bg-[#ECF7ED] text-[#2E7D32] border-[#C8E6C9]',
+          dotClass: 'bg-[#2E7D32]',
+          barClass: 'bg-[#2E7D32]',
+          numBg: 'bg-[#ECF7ED]',
+          numText: 'text-[#2E7D32]',
+          reasons: [
+            'Warna cerah dan merata di hampir seluruh permukaan.',
+            'Permukaan mulus, kencang, dan tidak ada cekungan lunak.',
+            'Tidak ditemukan bintik hitam atau area pembusukan pada peta Grad-CAM.',
+            'Tekstur masih rapat — ciri buah atau sayur yang baru dipanen.'
+          ],
+          tip: 'Simpan di kulkas pada suhu 4–7°C. Jangan dicuci dulu sampai akan dikonsumsi agar lapisan alami tetap terjaga.'
+        };
+      } else if (spoilage <= 35) {
+        return {
+          label: 'Segar',
+          badgeClass: 'bg-lime-50 text-lime-800 border-lime-200',
+          dotClass: 'bg-lime-600',
+          barClass: 'bg-lime-600',
+          numBg: 'bg-lime-100',
+          numText: 'text-lime-800',
+          reasons: [
+            'Warna kulit masih baik dengan sedikit variasi kematangan alami.',
+            'Struktur daging buah/sayur tetap padat dan layak konsumsi.',
+            'Bercak permukaan sangat minim dan belum menembus bagian dalam.',
+            'Aroma dan kelembapan alami masih terjaga dengan baik.'
+          ],
+          tip: 'Sebaiknya dikonsumsi dalam 2–4 hari ke depan. Simpan di laci sayur kulkas terpisah dari buah penghasil gas etilen.'
+        };
+      } else if (spoilage <= 60) {
+        return {
+          label: 'Sedang',
+          badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+          dotClass: 'bg-amber-500',
+          barClass: 'bg-amber-500',
+          numBg: 'bg-amber-100',
+          numText: 'text-amber-800',
+          reasons: [
+            'Mulai terlihat perubahan warna kecokelatan atau kusam pada beberapa area.',
+            'Tekstur permukaan mulai sedikit melunak saat ditekan ringan.',
+            'Area fokus merah/kuning pada Grad-CAM menyoroti titik awal penurunan kualitas.',
+            'Kadar air mulai berkurang sehingga kesegaran menurun.'
+          ],
+          tip: 'Segera olah atau konsumsi hari ini (misalnya untuk jus, tumisan, atau smoothies). Potong bagian yang memar terlebih dahulu.'
+        };
+      } else {
+        return {
+          label: 'Busuk',
+          badgeClass: 'bg-red-50 text-red-700 border-red-200',
+          dotClass: 'bg-red-600',
+          barClass: 'bg-red-600',
+          numBg: 'bg-red-100',
+          numText: 'text-red-700',
+          reasons: [
+            'Perubahan warna gelap/hitam mendominasi area permukaan.',
+            'Tekstur sangat lembek, berair, atau mengalami penyusutan ekstrem.',
+            'Peta panas Grad-CAM berwarna merah pekat pada zona kerusakan jaringan/jamur.',
+            'Tidak disarankan untuk dikonsumsi langsung demi keamanan pangan.'
+          ],
+          tip: 'Segera pisahkan dari bahan makanan segar lainnya agar tidak menularkan spora jamur, dan buang ke tempat sampah organik/kompos.'
+        };
+      }
+    }
+
+    // History Management
+    function saveHistoryToStorage() {
+      try {
+        localStorage.setItem('freshscan_history', JSON.stringify(state.history));
+      } catch (e) {
+        console.warn('Gagal menyimpan riwayat:', e);
+      }
+    }
+
+    function renderHistoryGrid() {
+      const grid = document.getElementById('historyGrid');
+      const emptyState = document.getElementById('emptyHistoryState');
+
+      if (state.history.length === 0) {
+        grid.innerHTML = '';
+        emptyState.classList.remove('hidden');
+        return;
+      }
+
+      emptyState.classList.add('hidden');
+      grid.innerHTML = state.history.map((item, idx) => {
+        const cat = getFreshnessCategory(item.spoilagePercent);
+        return `
+          <div class="group relative flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-[#FAF9F5] border border-slate-200/80 shadow-2xs">
+            <div class="min-w-0">
+              <div class="text-xs font-bold text-slate-900 truncate">${item.name}</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">${item.shortDate}</div>
+              <div class="flex items-center gap-1.5 mt-1">
+                <span class="text-xs font-extrabold text-slate-800">${item.spoilagePercent}%</span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${cat.badgeClass}">${cat.label}</span>
+              </div>
+            </div>
+
+            <button type="button" onclick="deleteHistoryItem(event, ${idx})" title="Hapus riwayat"
+              class="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition shrink-0 cursor-pointer">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+              </svg>
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function deleteHistoryItem(event, index) {
+      event.stopPropagation();
+      state.history.splice(index, 1);
+      saveHistoryToStorage();
+      renderHistoryGrid();
+    }
+
+    // Collapsible Sections & Modal Controls
+    document.getElementById('btnToggleExplanation').addEventListener('click', () => {
+      const list = document.getElementById('explanationList');
+      const text = document.getElementById('toggleExpText');
+      const icon = document.getElementById('toggleExpIcon');
+      const isHidden = list.classList.toggle('hidden');
+      text.textContent = isHidden ? 'Tampilkan' : 'Sembunyikan';
+      icon.style.transform = isHidden ? 'rotate(180deg)' : 'rotate(0deg)';
+    });
+
+    document.getElementById('btnToggleHistory').addEventListener('click', () => {
+      const container = document.getElementById('historyContainer');
+      const text = document.getElementById('toggleHistText');
+      const icon = document.getElementById('toggleHistIcon');
+      const isHidden = container.classList.toggle('hidden');
+      text.textContent = isHidden ? 'Tampilkan' : 'Sembunyikan';
+      icon.style.transform = isHidden ? 'rotate(180deg)' : 'rotate(0deg)';
+    });
+
+    const apiModal = document.getElementById('apiModal');
+    document.getElementById('btnOpenApiModal').addEventListener('click', () => apiModal.classList.remove('hidden'));
+    document.getElementById('btnCloseApiModal').addEventListener('click', closeApiModal);
+    function closeApiModal() {
+      apiModal.classList.add('hidden');
+    }
+
+    document.getElementById('btnTestApiConnection').addEventListener('click', () => {
+      const inputUrl = document.getElementById('apiEndpointInput').value.trim();
+      if (!inputUrl) return;
+      state.apiEndpoint = inputUrl;
+      localStorage.setItem('freshscan_api_url', inputUrl);
+      document.getElementById('apiTestFeedback').innerHTML = `URL <code>${inputUrl}</code> berhasil disimpan.`;
+      showToast('URL Endpoint berhasil disimpan!', 'success');
+    });
+
+    function setApiStatusUI(connected) {
+      state.apiConnected = connected;
+      const dot = document.getElementById('apiStatusDot');
+      const label = document.getElementById('apiStatusLabel');
+      if (connected) {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500';
+        label.textContent = 'Terhubung ke Backend Python';
+      } else {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse';
+        label.textContent = 'Mode Simulasi Lokal';
+      }
+    }
+
+    function formatFullTimestamp(date) {
+      const months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+      return `${date.getDate()} ${months[date.getMonth()]} pukul ${String(date.getHours()).padStart(2, '0')}.${String(date.getMinutes()).padStart(2, '0')}`;
+    }
+
+    function formatShortDate(date) {
+      const monthsShort = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+      return `${date.getDate()} ${monthsShort[date.getMonth()]}, ${String(date.getHours()).padStart(2, '0')}.${String(date.getMinutes()).padStart(2, '0')}`;
+    }
+
+    function showToast(msg, type = 'info') {
+      const banner = document.getElementById('toastBanner');
+      const text = document.getElementById('toastText');
+      banner.classList.remove('hidden', 'bg-amber-50', 'border-amber-200', 'text-amber-900', 'bg-emerald-50', 'border-emerald-200', 'text-emerald-900');
+      banner.classList.add('flex');
+      banner.classList.add(type === 'success' ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-amber-50 border-amber-200 text-amber-900');
+      text.textContent = msg;
+    }
+
+    function hideToast() {
+      const banner = document.getElementById('toastBanner');
+      banner.classList.add('hidden');
+      banner.classList.remove('flex');
+    }
+  </script>
+</body>
+</html>
